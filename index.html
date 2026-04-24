@@ -1,0 +1,157 @@
+<!DOCTYPE html>
+<html lang="no">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>4 på rad</title>
+<style>
+  *{box-sizing:border-box;margin:0;padding:0}
+  body{background:#f5f4f0;display:flex;justify-content:center;padding:2rem 1rem;font-family:system-ui,sans-serif;min-height:100vh}
+  #game{display:flex;flex-direction:column;align-items:center;gap:1rem}
+  h1{font-size:22px;font-weight:500;color:#1a1a1a}
+  #status{font-size:16px;font-weight:500;color:#1a1a1a;height:28px;display:flex;align-items:center;gap:8px}
+  #disc-preview{width:20px;height:20px;border-radius:50%;flex-shrink:0;background:#ccc}
+  #board-outer{background:#ddd;border:1px solid #bbb;border-radius:12px;padding:12px;display:inline-block}
+  #arrows-row{display:grid;grid-template-columns:repeat(7,48px);gap:6px;margin-bottom:4px}
+  .arrow-cell{width:48px;height:20px;display:flex;align-items:center;justify-content:center;pointer-events:none}
+  #board-grid{display:grid;grid-template-columns:repeat(7,48px);grid-template-rows:repeat(6,48px);gap:6px;position:relative}
+  .cell{width:48px;height:48px;border-radius:50%;background:#f5f4f0;border:1px solid #bbb}
+  .cell.p1{background:#E24B4A;border-color:#A32D2D}
+  .cell.p2{background:#EF9F27;border-color:#BA7517}
+  .cell.win{box-shadow:0 0 0 3px #1a1a1a}
+  #overlays{position:absolute;top:0;left:0;right:0;bottom:0;display:grid;grid-template-columns:repeat(7,48px);gap:6px;pointer-events:none}
+  button.col-btn{background:transparent;border:none;cursor:pointer;padding:0}
+  button.col-btn:disabled{cursor:default}
+  #restart{margin-top:.5rem;padding:8px 20px;border:1px solid #888;border-radius:8px;background:#fff;cursor:pointer;font-size:14px}
+  #restart:hover{background:#eee}
+  @keyframes fall{from{transform:translateY(var(--from-y))}to{transform:translateY(0)}}
+  .falling{animation:fall .3s cubic-bezier(.4,0,.6,1) forwards}
+</style>
+</head>
+<body>
+<div id="game">
+  <h1>4 på rad</h1>
+  <div id="status"><div id="disc-preview"></div><span id="status-text">Rød starter</span></div>
+  <div id="board-outer">
+    <div id="arrows-row"></div>
+    <div style="position:relative">
+      <div id="board-grid"></div>
+      <div id="overlays"></div>
+    </div>
+  </div>
+  <button id="restart">Spill igjen</button>
+</div>
+<script>
+const ROWS=6,COLS=7,GAP=6,SZ=48;
+const colors=['#E24B4A','#EF9F27'];
+const names=['Rød','Gul'];
+let board,current,over,animating;
+
+function init(){
+  board=Array.from({length:ROWS},()=>Array(COLS).fill(0));
+  current=1;over=false;animating=false;
+  render();updateStatus();
+}
+
+function drop(c){
+  if(over||animating)return;
+  let landRow=-1;
+  for(let r=ROWS-1;r>=0;r--){if(!board[r][c]){landRow=r;break;}}
+  if(landRow===-1)return;
+  animating=true;
+  board[landRow][c]=current;
+  renderCells();
+  const el=document.querySelectorAll('.cell')[landRow*COLS+c];
+  el.style.setProperty('--from-y',-((landRow+1)*(SZ+GAP))+'px');
+  el.classList.add('falling');
+  el.addEventListener('animationend',()=>{
+    el.classList.remove('falling');
+    el.style.removeProperty('--from-y');
+    animating=false;
+    const w=checkWin();
+    if(w){over=true;highlight(w);setStatus('vant! 🎉',current);renderOverlays();return;}
+    if(board[0].every((_,c2)=>board[0][c2]!==0)){over=true;setStatus('Uavgjort!',0);renderOverlays();return;}
+    current=current===1?2:1;
+    updateStatus();renderArrows();renderOverlays();
+  },{once:true});
+}
+
+function checkWin(){
+  const dirs=[[0,1],[1,0],[1,1],[1,-1]];
+  for(let r=0;r<ROWS;r++)for(let c=0;c<COLS;c++){
+    if(!board[r][c])continue;
+    for(const[dr,dc]of dirs){
+      const cells=[[r,c]];
+      for(let i=1;i<4;i++){
+        const nr=r+dr*i,nc=c+dc*i;
+        if(nr<0||nr>=ROWS||nc<0||nc>=COLS||board[nr][nc]!==board[r][c])break;
+        cells.push([nr,nc]);
+      }
+      if(cells.length===4)return cells;
+    }
+  }return null;
+}
+
+function highlight(cells){
+  const all=document.querySelectorAll('.cell');
+  cells.forEach(([r,c])=>all[r*COLS+c].classList.add('win'));
+}
+
+function setStatus(msg,p){
+  const preview=document.getElementById('disc-preview');
+  const txt=document.getElementById('status-text');
+  if(p===0){preview.style.background='#aaa';txt.textContent=msg;}
+  else{preview.style.background=colors[p-1];txt.textContent=names[p-1]+' '+msg;}
+}
+function updateStatus(){setStatus('sin tur',current);}
+
+function renderCells(){
+  const g=document.getElementById('board-grid');
+  const existing=g.querySelectorAll('.cell');
+  for(let r=0;r<ROWS;r++)for(let c=0;c<COLS;c++){
+    const idx=r*COLS+c;
+    const v=board[r][c];
+    let el=existing[idx];
+    if(!el){el=document.createElement('div');g.appendChild(el);}
+    el.className='cell'+(v===1?' p1':v===2?' p2':'');
+  }
+}
+
+function renderArrows(){
+  const row=document.getElementById('arrows-row');
+  row.innerHTML='';
+  for(let c=0;c<COLS;c++){
+    const d=document.createElement('div');
+    d.className='arrow-cell';
+    if(!board[0][c]&&!over){
+      d.innerHTML=`<svg width="16" height="16" viewBox="0 0 16 16"><path d="M8 1v10M4 7l4 5 4-5" stroke="${colors[current-1]}" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+    }
+    row.appendChild(d);
+  }
+}
+
+function renderOverlays(){
+  const ov=document.getElementById('overlays');
+  ov.innerHTML='';
+  ov.style.pointerEvents=over?'none':'auto';
+  for(let c=0;c<COLS;c++){
+    const btn=document.createElement('button');
+    btn.className='col-btn';
+    btn.style.cssText=`width:${SZ}px;height:${ROWS*(SZ+GAP)-GAP}px`;
+    btn.disabled=board[0][c]!==0||over;
+    const cc=c;
+    btn.onclick=()=>drop(cc);
+    ov.appendChild(btn);
+  }
+}
+
+function render(){
+  document.getElementById('board-grid').innerHTML='';
+  renderCells();renderArrows();renderOverlays();
+}
+
+document.getElementById('restart').onclick=init;
+init();
+</script>
+</body>
+</html>
